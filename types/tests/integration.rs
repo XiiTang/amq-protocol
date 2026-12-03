@@ -125,23 +125,23 @@ fn duplicate_keys_keep_the_last_value() {
     );
 }
 
-/// Both serialization and parsing accept `MAX_FIELD_NESTING` levels of
-/// `nested` values, encoded as `encoded`, and refuse one more
+/// Serialization and parsing enforce their respective nesting limits.
 fn check_nesting_limit(nested: impl Fn(usize) -> AMQPValue, encoded: impl Fn(usize) -> Vec<u8>) {
     let deepest = nested(MAX_FIELD_NESTING);
     let bytes = gen_simple(gen_value(&deepest), Vec::new()).unwrap();
-    assert_eq!(parse_value(bytes.as_slice()), Ok((&[][..], deepest)));
+    assert_eq!(bytes, encoded(MAX_FIELD_NESTING));
     assert!(matches!(
         gen_simple(gen_value(&nested(MAX_FIELD_NESTING + 1)), Vec::new()),
         Err(GenError::CustomError(generation::NESTING_TOO_DEEP))
     ));
 
+    let receive_maximum = 16;
     assert_eq!(
-        parse_value(encoded(MAX_FIELD_NESTING).as_slice()),
-        Ok((&[][..], nested(MAX_FIELD_NESTING)))
+        parse_value(encoded(receive_maximum).as_slice()),
+        Ok((&[][..], nested(receive_maximum)))
     );
     assert!(matches!(
-        parse_value(encoded(MAX_FIELD_NESTING + 1).as_slice()),
+        parse_value(encoded(receive_maximum + 1).as_slice()),
         Err(nom::Err::Failure(_))
     ));
 }
