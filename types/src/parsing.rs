@@ -13,6 +13,8 @@ use nom::{
 use std::{error, fmt};
 use traits::*;
 
+const MAX_RECEIVED_FIELD_NESTING: usize = 16;
+
 /// Error context for `ParserErrors`
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum VerboseErrorKind {
@@ -129,7 +131,7 @@ fn parse_raw_value_with_depth<I: ParsableInput>(
         AMQPType::DecimalValue => map(parse_decimal_value, AMQPValue::DecimalValue).parse(i),
         AMQPType::ShortString => map(parse_short_string, AMQPValue::ShortString).parse(i),
         AMQPType::LongString => map(parse_long_string, AMQPValue::LongString).parse(i),
-        AMQPType::FieldArray | AMQPType::FieldTable if depth >= MAX_FIELD_NESTING => Err(
+        AMQPType::FieldArray | AMQPType::FieldTable if depth >= MAX_RECEIVED_FIELD_NESTING => Err(
             nom::Err::Failure(ParserErrors::from_error_kind(i, ErrorKind::Verify)),
         ),
         AMQPType::FieldArray => map(
@@ -641,5 +643,42 @@ mod test {
             parse_flags(&[0b11011101, 0b00000010][..], &names),
             Ok((EMPTY, flags))
         );
+    }
+}
+
+#[cfg(test)]
+mod receive_nesting_tests {
+    use super::*;
+
+    fn nested(containers: usize) -> Vec<u8> {
+        let mut value = vec![b'V'];
+        for depth in 0..containers {
+            let kind = if depth % 2 == 0 { b'A' } else { b'F' };
+            let mut content = Vec::new();
+            if kind == b'F' {
+                content.extend_from_slice(&[1, b'x']);
+            }
+            content.extend(value);
+            value = vec![kind];
+            value.extend_from_slice(&(content.len() as u32).to_be_bytes());
+            value.extend(content);
+        }
+        value
+    }
+
+    #[test]
+    fn mixed_received_containers_have_the_same_bound_at_each_entry() {
+        for containers in [16, 17] {
+            let wire = nested(containers);
+            let admitted = containers == 16;
+            assert_eq!(parse_value(wire.as_slice()).is_ok(), admitted);
+            let direct = if wire[0] == b'F' {
+                parse_field_table(&wire[1..]).is_ok()
+            } else {
+                parse_field_array(&wire[1..]).is_ok()
+            };
+            assert_eq!(direct, admitted);
+        }
+        assert!(parse_field_array(&[0, 0, 0, 0][..]).is_ok());
     }
 }

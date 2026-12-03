@@ -675,3 +675,9 @@ mod test {
         assert_eq!(format!("{redacted:?}"), "\"[REDACTED]\"");
     }
 }
+
+impl Drop for LongString {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
+}
