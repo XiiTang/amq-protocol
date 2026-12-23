@@ -270,6 +270,45 @@ mod test {
     }
 
     #[test]
+    fn property_flags_continue_while_bit_0_is_set() {
+        // A basic content header on channel 1: weight 0, body size 0, then
+        // the given property flags and values
+        let header = |properties: &[u8]| {
+            let size = 12 + properties.len() as u8;
+            let mut frame = vec![2, 0, 1, 0, 0, 0, size, 0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            frame.extend_from_slice(properties);
+            frame.push(206);
+            frame
+        };
+        let content_type = |frame: &[u8]| match parse_frame(frame) {
+            Ok((_, AMQPFrame::Header(1, header))) => header
+                .properties
+                .content_type()
+                .as_ref()
+                .map(|content_type| content_type.as_str().to_owned()),
+            other => panic!("unexpected result: {other:?}"),
+        };
+        // content-type "x"
+        assert_eq!(content_type(&header(&[0x80, 0, 1, b'x'])), Some("x".into()));
+        // The same, with a second flags word
+        assert_eq!(
+            content_type(&header(&[0x80, 1, 0, 0, 1, b'x'])),
+            Some("x".into())
+        );
+        // And a third one
+        assert_eq!(
+            content_type(&header(&[0x80, 1, 0, 1, 0, 0, 1, b'x'])),
+            Some("x".into())
+        );
+        // The second flags word is missing: what follows the first one is
+        // not the content type
+        assert!(matches!(
+            parse_frame(header(&[0x80, 1, 1, b'x']).as_slice()),
+            Err(nom::Err::Failure(_))
+        ));
+    }
+
+    #[test]
     fn channel_rules_are_enforced_when_generating_and_left_to_callers_when_parsing() {
         let refused = |frame: &AMQPFrame| {
             matches!(
