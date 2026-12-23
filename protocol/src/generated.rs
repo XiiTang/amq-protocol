@@ -2058,7 +2058,14 @@ pub mod basic {
 
     /// Parse basic properties (Generated)
     pub fn parse_properties<I: ParsableInput>(i: I) -> ParserResult<I, AMQPProperties> {
-        let (i, flags) = parse_short_uint(i)?;
+        let (mut i, flags) = parse_short_uint(i)?;
+        // Bit 0 announces one more flags word, which comes before the values
+        let mut continued = flags & 1 != 0;
+        while continued {
+            let (rest, more_flags) = parse_short_uint(i)?;
+            i = rest;
+            continued = more_flags & 1 != 0;
+        }
         let (i, content_type) = if flags & (1 << 15) != 0 {
             map(parse_short_string, Some).parse(i)?
         } else {

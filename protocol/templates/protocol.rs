@@ -429,7 +429,14 @@ pub mod {{snake class.name}} {
 
     /// Parse {{class.name}} properties (Generated)
     pub fn parse_properties<I: ParsableInput>(i: I) -> ParserResult<I, AMQPProperties> {
-        let (i, flags) = parse_short_uint(i)?;
+        let (mut i, flags) = parse_short_uint(i)?;
+        // Bit 0 announces one more flags word, which comes before the values
+        let mut continued = flags & 1 != 0;
+        while continued {
+            let (rest, more_flags) = parse_short_uint(i)?;
+            i = rest;
+            continued = more_flags & 1 != 0;
+        }
         {{#each class.properties as |property| ~}}
         let (i, {{snake property.name}}) = if flags & ({{#if @first ~}}1 << 15{{else}}1 << (15 - {{@index}}){{/if ~}}) != 0 { map(parse_{{snake_type property.type}}, Some).parse(i)? } else { (i, None) };
         {{/each ~}}
