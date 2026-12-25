@@ -17,7 +17,7 @@
 //! wins). Serialization refuses what cannot be sent: short strings over 255
 //! bytes or containing NUL, short-string field values, values too long for
 //! their length prefix, and field tables or arrays nested deeper than
-//! [`MAX_FIELD_NESTING`] levels, which parsing refuses too.
+//! [`MAX_FIELD_NESTING`] levels. Wire parsing accepts up to 16 levels.
 //! [`check_sendable_short_string`] tells beforehand whether a short string can
 //! be sent, with the error serializing it would give.
 

@@ -173,7 +173,8 @@ pub fn check_sendable_short_string(s: &str) -> Result<(), GenError> {
     crate::generation::short_string_len(s).map(|_| ())
 }
 
-/// Maximum number of nested field tables and arrays accepted by the codec.
+/// Maximum field table and array depth for serialization, conversion from JSON
+/// and serde deserialization. Wire parsing accepts up to 16 levels.
 pub const MAX_FIELD_NESTING: usize = 64;
 
 /// Error returned when constructing a [ShortString] from a string that exceeds [MAX_SHORT_STRING_LENGTH]

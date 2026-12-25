@@ -123,9 +123,9 @@ fn main() {
 
 ## Codec and URI behaviour
 
-Field tables and arrays are limited to 64 levels of nesting when parsing,
-serializing, converting from JSON or deserializing with serde, to keep
-untrusted data from exhausting the call stack. Formats with their own recursion
+The wire parser accepts up to 16 nested field tables and arrays, counting
+the outermost container. Serialization, conversion from JSON and serde
+deserialization allow up to 64 levels. Formats with their own recursion
 limit may stop earlier: serde_json, for instance, counts two levels per nested
 field table or array. Field table keys may use RabbitMQ's application-defined
 names. RabbitMQ relays field values from other clients unchecked, so parsing
