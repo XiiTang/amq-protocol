@@ -107,13 +107,14 @@ pub type ParserResult<I, T> = Result<(I, T), ParserError>;
 pub fn parse_raw_value<I: ParsableInput>(
     amqp_type: AMQPType,
 ) -> impl Parser<I, Output = AMQPValue, Error = ParserErrors> {
-    move |i| parse_raw_value_with_depth(i, amqp_type, 0)
+    move |i| parse_raw_value_with_depth(i, amqp_type, 0, false)
 }
 
 fn parse_raw_value_with_depth<I: ParsableInput>(
     i: I,
     amqp_type: AMQPType,
     depth: usize,
+    message: bool,
 ) -> ParserResult<I, AMQPValue> {
     context("parse_raw_value", move |i| match amqp_type {
         AMQPType::Boolean => map(parse_boolean, AMQPValue::Boolean).parse(i),
@@ -135,13 +136,13 @@ fn parse_raw_value_with_depth<I: ParsableInput>(
             nom::Err::Failure(ParserErrors::from_error_kind(i, ErrorKind::Verify)),
         ),
         AMQPType::FieldArray => map(
-            |i| parse_field_array_with_depth(i, depth),
+            |i| parse_field_array_with_depth(i, depth, message),
             AMQPValue::FieldArray,
         )
         .parse(i),
         AMQPType::Timestamp => map(parse_timestamp, AMQPValue::Timestamp).parse(i),
         AMQPType::FieldTable => map(
-            |i| parse_field_table_with_depth(i, depth),
+            |i| parse_field_table_with_depth(i, depth, message),
             AMQPValue::FieldTable,
         )
         .parse(i),
@@ -153,13 +154,17 @@ fn parse_raw_value_with_depth<I: ParsableInput>(
 
 /// Parse an [AMQPValue](../type.AMQPValue.html)
 pub fn parse_value<I: ParsableInput>(i: I) -> ParserResult<I, AMQPValue> {
-    parse_value_with_depth(i, 0)
+    parse_value_with_depth(i, 0, false)
 }
 
-fn parse_value_with_depth<I: ParsableInput>(i: I, depth: usize) -> ParserResult<I, AMQPValue> {
+fn parse_value_with_depth<I: ParsableInput>(
+    i: I,
+    depth: usize,
+    message: bool,
+) -> ParserResult<I, AMQPValue> {
     context("parse_value", move |i| {
         let (i, amqp_type) = parse_type(i)?;
-        parse_raw_value_with_depth(i, amqp_type, depth)
+        parse_raw_value_with_depth(i, amqp_type, depth, message)
     })
     .parse(i)
 }
@@ -262,6 +267,19 @@ pub fn parse_short_string<I: ParsableInput>(i: I) -> ParserResult<I, ShortString
     .parse(i)
 }
 
+/// Parse a short string relayed from a publisher, preserving arbitrary bytes.
+pub fn parse_message_short_string<I: ParsableInput>(i: I) -> ParserResult<I, ShortString> {
+    map(flat_map(parse_short_short_uint, take), |i: I| {
+        ShortString::received(i.iter_elements().collect())
+    })
+    .parse(i)
+}
+
+/// Parse a message header table, preserving non-text keys at every depth.
+pub fn parse_message_field_table<I: ParsableInput>(i: I) -> ParserResult<I, FieldTable> {
+    parse_field_table_with_depth(i, 0, true)
+}
+
 /// Parse a [LongString](../type.LongString.html)
 pub fn parse_long_string<I: ParsableInput>(i: I) -> ParserResult<I, LongString> {
     context(
@@ -275,12 +293,13 @@ pub fn parse_long_string<I: ParsableInput>(i: I) -> ParserResult<I, LongString> 
 
 /// Parse a [FieldArray](../type.FieldArray.html)
 pub fn parse_field_array<I: ParsableInput>(i: I) -> ParserResult<I, FieldArray> {
-    parse_field_array_with_depth(i, 0)
+    parse_field_array_with_depth(i, 0, false)
 }
 
 fn parse_field_array_with_depth<I: ParsableInput>(
     i: I,
     depth: usize,
+    message: bool,
 ) -> ParserResult<I, FieldArray> {
     context(
         "parse_field_array",
@@ -289,7 +308,7 @@ fn parse_field_array_with_depth<I: ParsableInput>(
             all_consuming(fold_many0(
                 context(
                     "parse_field_array_entry",
-                    complete(move |i| parse_value_with_depth(i, depth + 1)),
+                    complete(move |i| parse_value_with_depth(i, depth + 1, message)),
                 ),
                 FieldArray::default,
                 |mut acc, elem| {
@@ -309,12 +328,13 @@ pub fn parse_timestamp<I: ParsableInput>(i: I) -> ParserResult<I, Timestamp> {
 
 /// Parse a [FieldTable](../type.FieldTable.html)
 pub fn parse_field_table<I: ParsableInput>(i: I) -> ParserResult<I, FieldTable> {
-    parse_field_table_with_depth(i, 0)
+    parse_field_table_with_depth(i, 0, false)
 }
 
 fn parse_field_table_with_depth<I: ParsableInput>(
     i: I,
     depth: usize,
+    message: bool,
 ) -> ParserResult<I, FieldTable> {
     context(
         "parse_field_table",
@@ -323,9 +343,16 @@ fn parse_field_table_with_depth<I: ParsableInput>(
             all_consuming(fold_many0(
                 context(
                     "parse_field_table_entry",
-                    complete(pair(parse_short_string, move |i| {
-                        parse_value_with_depth(i, depth + 1)
-                    })),
+                    complete(pair(
+                        move |i| {
+                            if message {
+                                parse_message_short_string(i)
+                            } else {
+                                parse_short_string(i)
+                            }
+                        },
+                        move |i| parse_value_with_depth(i, depth + 1, message),
+                    )),
                 ),
                 FieldTable::default,
                 |mut acc, (key, value)| {
@@ -681,4 +708,27 @@ mod receive_nesting_tests {
         }
         assert!(parse_field_array(&[0, 0, 0, 0][..]).is_ok());
     }
+}
+
+#[test]
+fn message_keys_preserve_bytes_at_every_depth() {
+    let wire: &[u8] = &[
+        0, 0, 0, 13, 1, 255, b'F', 0, 0, 0, 6, 1, 254, b'V', 1, 255, b'V',
+    ];
+    assert!(parse_field_table(wire).is_err());
+    let (_, table) = parse_message_field_table(wire).unwrap();
+    let (key, value) = table.inner().first_key_value().unwrap();
+    assert_eq!(key.as_bytes(), &[255]);
+    assert!(crate::check_sendable_short_string(key.as_str()).is_err());
+    let AMQPValue::FieldTable(inner) = value else {
+        panic!()
+    };
+    assert_eq!(
+        inner
+            .inner()
+            .keys()
+            .map(ShortString::as_bytes)
+            .collect::<Vec<_>>(),
+        [&[254], &[255]]
+    );
 }

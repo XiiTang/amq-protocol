@@ -1278,9 +1278,9 @@ pub mod basic {
     /// Parse return (Generated)
     pub fn parse_return<I: ParsableInput>(i: I) -> ParserResult<I, Return> {
         let (i, reply_code) = parse_short_uint.parse(i)?;
-        let (i, reply_text) = parse_short_string.parse(i)?;
-        let (i, exchange) = parse_short_string.parse(i)?;
-        let (i, routing_key) = parse_short_string.parse(i)?;
+        let (i, reply_text) = parse_message_short_string.parse(i)?;
+        let (i, exchange) = parse_message_short_string.parse(i)?;
+        let (i, routing_key) = parse_message_short_string.parse(i)?;
         Ok((
             i,
             Return {
@@ -1342,8 +1342,8 @@ pub mod basic {
         let (i, consumer_tag) = parse_short_string.parse(i)?;
         let (i, delivery_tag) = parse_long_long_uint.parse(i)?;
         let (i, flags_2) = parse_flags(i, &["redelivered"])?;
-        let (i, exchange) = parse_short_string.parse(i)?;
-        let (i, routing_key) = parse_short_string.parse(i)?;
+        let (i, exchange) = parse_message_short_string.parse(i)?;
+        let (i, routing_key) = parse_message_short_string.parse(i)?;
         Ok((
             i,
             Deliver {
@@ -1462,8 +1462,8 @@ pub mod basic {
     pub fn parse_get_ok<I: ParsableInput>(i: I) -> ParserResult<I, GetOk> {
         let (i, delivery_tag) = parse_long_long_uint.parse(i)?;
         let (i, flags_1) = parse_flags(i, &["redelivered"])?;
-        let (i, exchange) = parse_short_string.parse(i)?;
-        let (i, routing_key) = parse_short_string.parse(i)?;
+        let (i, exchange) = parse_message_short_string.parse(i)?;
+        let (i, routing_key) = parse_message_short_string.parse(i)?;
         let (i, message_count) = parse_long_uint.parse(i)?;
         Ok((
             i,
@@ -2060,17 +2060,17 @@ pub mod basic {
     pub fn parse_properties<I: ParsableInput>(i: I) -> ParserResult<I, AMQPProperties> {
         let (i, flags) = parse_short_uint(i)?;
         let (i, content_type) = if flags & (1 << 15) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, content_encoding) = if flags & (1 << (15 - 1)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, headers) = if flags & (1 << (15 - 2)) != 0 {
-            map(parse_field_table, Some).parse(i)?
+            map(parse_message_field_table, Some).parse(i)?
         } else {
             (i, None)
         };
@@ -2085,22 +2085,22 @@ pub mod basic {
             (i, None)
         };
         let (i, correlation_id) = if flags & (1 << (15 - 5)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, reply_to) = if flags & (1 << (15 - 6)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, expiration) = if flags & (1 << (15 - 7)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, message_id) = if flags & (1 << (15 - 8)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
@@ -2110,22 +2110,22 @@ pub mod basic {
             (i, None)
         };
         let (i, kind) = if flags & (1 << (15 - 10)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, user_id) = if flags & (1 << (15 - 11)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, app_id) = if flags & (1 << (15 - 12)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };
         let (i, cluster_id) = if flags & (1 << (15 - 13)) != 0 {
-            map(parse_short_string, Some).parse(i)?
+            map(parse_message_short_string, Some).parse(i)?
         } else {
             (i, None)
         };

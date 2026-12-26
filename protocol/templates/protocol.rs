@@ -338,7 +338,7 @@ pub mod {{snake class.name}} {
     pub fn parse_{{snake method.name false}}<I: ParsableInput>(i: I) -> ParserResult<I, {{camel method.name}}> {
         {{#each_argument method.arguments as |argument| ~}}
         {{#if @argument_is_value ~}}
-        let (i, {{#if argument.force_default ~}}_{{else}}{{snake argument.name}}{{/if ~}}) = parse_{{snake_type argument.type}}.parse(i)?;
+        let (i, {{#if argument.force_default ~}}_{{else}}{{snake argument.name}}{{/if ~}}) = parse_{{#if (and method.content method.s2c (eq argument.type "ShortString") (not (eq argument.name "consumer-tag")))}}message_{{/if}}{{snake_type argument.type}}.parse(i)?;
         {{else}}
         let (i, {{#if argument.ignore_flags ~}}_{{else}}flags_{{@index}}{{/if ~}}) = parse_flags(i, &[
             {{#each argument.flags as |flag| ~}}
@@ -431,7 +431,7 @@ pub mod {{snake class.name}} {
     pub fn parse_properties<I: ParsableInput>(i: I) -> ParserResult<I, AMQPProperties> {
         let (i, flags) = parse_short_uint(i)?;
         {{#each class.properties as |property| ~}}
-        let (i, {{snake property.name}}) = if flags & ({{#if @first ~}}1 << 15{{else}}1 << (15 - {{@index}}){{/if ~}}) != 0 { map(parse_{{snake_type property.type}}, Some).parse(i)? } else { (i, None) };
+        let (i, {{snake property.name}}) = if flags & ({{#if @first ~}}1 << 15{{else}}1 << (15 - {{@index}}){{/if ~}}) != 0 { map(parse_{{#if (or (eq property.type "ShortString") (eq property.type "FieldTable"))}}message_{{/if}}{{snake_type property.type}}, Some).parse(i)? } else { (i, None) };
         {{/each ~}}
         Ok((i, AMQPProperties {
             {{#each class.properties as |property| ~}}

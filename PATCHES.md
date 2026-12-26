@@ -21,3 +21,17 @@ The codec owns its LongString allocation, including SASL response/challenge
 values. Zero that storage at Drop. Lapin separately clears the frame buffer
 that held it on the wire. The codec and Lapin tests qualify the same login
 and field handling with this retained duty.
+
+## Preserve non-UTF-8 message fields
+
+RabbitMQ relays arbitrary publisher bytes. Parse Basic.Deliver, GetOk and
+Return exchange and routing key, Return reply text, Basic properties and
+recursive header keys with byte preservation. Use ShortString::as_bytes
+for received data. The legacy text view gives binary values a NUL-prefixed
+diagnostic so outbound generation rejects them. Remove Borrow<str> since
+that view cannot define key identity. Registration tags and other control
+fields retain strict decoding.
+
+Regression in message_keys_preserve_bytes_at_every_depth checks nested
+keys, strict control tables and outbound refusal. Check template parity
+with regen-code.sh and exercise the content paths through Lapin.

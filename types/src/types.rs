@@ -4,7 +4,6 @@ use crate::{
 };
 
 use std::{
-    borrow,
     cell::Cell,
     collections::{BTreeMap, btree_map},
     fmt, str,
@@ -201,9 +200,29 @@ impl From<ShortStringError> for GenError {
     }
 }
 
-/// A String (deprecated)
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
-pub struct ShortString(#[serde(deserialize_with = "short_string_value")] String);
+/// A short string. Only received message fields can contain non-UTF-8 bytes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShortString(String, Option<Box<[u8]>>);
+
+impl<'de> Deserialize<'de> for ShortString {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(rename = "ShortString")]
+        struct Text(String);
+
+        let Text(value) = Text::deserialize(deserializer)?;
+        Self::try_new(value).map_err(serde::de::Error::custom)
+    }
+}
+
+impl Serialize for ShortString {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match &self.1 {
+            Some(raw) => serializer.serialize_bytes(raw),
+            None => serializer.serialize_newtype_struct("ShortString", &self.0),
+        }
+    }
+}
 /// A String
 #[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 pub struct LongString(Vec<u8>);
@@ -232,7 +251,26 @@ pub struct DecimalValue {
 }
 
 impl ShortString {
-    /// Get a reference to a ShortString as &str
+    pub(crate) fn received(raw: Vec<u8>) -> Self {
+        match String::from_utf8(raw) {
+            Ok(text) => Self(text, None),
+            Err(error) => {
+                let bytes = error.into_bytes().into_boxed_slice();
+                // Keep legacy display paths diagnostic and never allow this
+                // representation through the outbound short-string generator.
+                Self(format!("\0{}", bytes.escape_ascii()), Some(bytes))
+            }
+        }
+    }
+
+    /// Exact wire value, including non-UTF-8 message fields.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.1.as_deref().unwrap_or_else(|| self.0.as_bytes())
+    }
+
+    /// Text or a NUL-prefixed diagnostic for a binary message field.
+    /// Use as_bytes for message data and key identity.
     #[must_use]
     pub fn as_str(&self) -> &str {
         self.0.as_str()
@@ -242,7 +280,7 @@ impl ShortString {
     /// [MAX_SHORT_STRING_LENGTH] bounds
     #[must_use]
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.as_bytes().len()
     }
 
     /// Check whether the short string is empty
@@ -257,7 +295,7 @@ impl ShortString {
         if s.len() > MAX_SHORT_STRING_LENGTH {
             return Err(ShortStringError(s.len()));
         }
-        Ok(Self(s))
+        Ok(Self(s, None))
     }
 
     /// Construct a [ShortString] from as much of `text` as fits: a text over
@@ -271,16 +309,8 @@ impl ShortString {
     pub fn truncated(text: impl Into<String>) -> Self {
         let mut text = text.into();
         text.truncate(text.floor_char_boundary(MAX_SHORT_STRING_LENGTH));
-        Self(text)
+        Self(text, None)
     }
-}
-
-/// Deserialize a [ShortString]'s inner string within [MAX_SHORT_STRING_LENGTH]
-fn short_string_value<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    let s = String::deserialize(deserializer)?;
-    ShortString::try_new(s)
-        .map(String::from)
-        .map_err(serde::de::Error::custom)
 }
 
 impl From<String> for ShortString {
@@ -300,12 +330,6 @@ impl From<&str> for ShortString {
     /// [ShortString::try_new] to handle over-long strings.
     fn from(s: &str) -> Self {
         Self::try_new(s).expect("ShortString exceeds maximum length")
-    }
-}
-
-impl borrow::Borrow<str> for ShortString {
-    fn borrow(&self) -> &str {
-        self.0.borrow()
     }
 }
 
@@ -462,7 +486,7 @@ impl FieldTable {
     /// Check whether the table contains the given key
     #[must_use]
     pub fn contains_key(&self, k: &str) -> bool {
-        self.0.contains_key(k)
+        ShortString::try_new(k).is_ok_and(|key| self.0.contains_key(&key))
     }
 
     /// Access the inner BTreeMap to perform lookups
