@@ -2058,7 +2058,8 @@ pub mod basic {
 
     /// Parse basic properties (Generated)
     pub fn parse_properties<I: ParsableInput>(i: I) -> ParserResult<I, AMQPProperties> {
-        let (i, flags) = parse_short_uint(i)?;
+        // Basic defines only one property word. Never read continuation bytes as values.
+        let (i, flags) = nom::combinator::verify(parse_short_uint, |word: &u16| word & 1 == 0).parse(i)?;
         let (i, content_type) = if flags & (1 << 15) != 0 {
             map(parse_message_short_string, Some).parse(i)?
         } else {

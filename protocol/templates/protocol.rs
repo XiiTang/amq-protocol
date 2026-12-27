@@ -429,7 +429,8 @@ pub mod {{snake class.name}} {
 
     /// Parse {{class.name}} properties (Generated)
     pub fn parse_properties<I: ParsableInput>(i: I) -> ParserResult<I, AMQPProperties> {
-        let (i, flags) = parse_short_uint(i)?;
+        // Basic defines only one property word. Never read continuation bytes as values.
+        let (i, flags) = nom::combinator::verify(parse_short_uint, |word: &u16| word & 1 == 0).parse(i)?;
         {{#each class.properties as |property| ~}}
         let (i, {{snake property.name}}) = if flags & ({{#if @first ~}}1 << 15{{else}}1 << (15 - {{@index}}){{/if ~}}) != 0 { map(parse_{{#if (or (eq property.type "ShortString") (eq property.type "FieldTable"))}}message_{{/if}}{{snake_type property.type}}, Some).parse(i)? } else { (i, None) };
         {{/each ~}}

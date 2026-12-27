@@ -35,3 +35,13 @@ fields retain strict decoding.
 Regression in message_keys_preserve_bytes_at_every_depth checks nested
 keys, strict control tables and outbound refusal. Check template parity
 with regen-code.sh and exercise the content paths through Lapin.
+
+## Refuse malformed Basic property headers (Boundless #2520)
+
+10.9.0 reads one word even when the continuation bit is set and ignores
+weight. Boundless Get, Consume and returned publishes could expose invented
+properties. Reject unsupported continuation and nonzero weight before
+decoding values. Keep the normal parser failure path for lapin to report.
+Covered by basic_header_requires_zero_weight_and_one_flag_word. Inherited,
+unreported by owner decision. Recheck each release and retire when the
+decoder rejects both cases.

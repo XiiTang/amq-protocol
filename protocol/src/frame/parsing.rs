@@ -171,11 +171,10 @@ pub fn parse_content_header<I: ParsableInput>(i: I) -> ParserResult<I, AMQPConte
         map(
             (
                 parse_id,
-                parse_short_uint,
+                nom::combinator::verify(parse_short_uint, |weight: &u16| *weight == 0),
                 parse_long_long_uint,
                 context("parse_properties", parse_properties),
             ),
-            // weight is always 0 per the spec and unused; accept any value for compatibility
             |(class_id, _weight, body_size, properties)| AMQPContentHeader {
                 class_id,
                 body_size,
@@ -200,6 +199,17 @@ mod test {
                 AMQPFrame::ProtocolHeader(ProtocolVersion::amqp_0_9_1())
             ))
         );
+    }
+
+    #[test]
+    fn basic_header_requires_zero_weight_and_one_flag_word() {
+        let mut payload = [0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 1, b'x'];
+        assert!(parse_content_header(&payload[..]).is_ok());
+        payload[13] = 1;
+        assert!(parse_content_header(&payload[..]).is_err());
+        payload[13] = 0;
+        payload[3] = 1;
+        assert!(parse_content_header(&payload[..]).is_err());
     }
 
     #[test]
