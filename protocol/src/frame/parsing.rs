@@ -213,6 +213,46 @@ mod test {
     }
 
     #[test]
+    fn explanations_preserve_bytes_and_names_stay_strict() {
+        let method = |channel: u8, class: u8, method: u8, arguments: &[u8]| {
+            let size = 4 + arguments.len() as u8;
+            let mut wire = vec![1, 0, channel, 0, 0, 0, size, 0, class, 0, method];
+            wire.extend_from_slice(arguments);
+            wire.push(206);
+            wire
+        };
+        // Reply code 404, "caf\xe9", class 50, method 10
+        let close = [1, 148, 4, b'c', b'a', b'f', 0xe9, 0, 50, 0, 10];
+        for (wire, code) in [
+            (method(0, 10, 50, &close), Some(404)),
+            (method(1, 20, 40, &close), Some(404)),
+            (method(0, 10, 60, &close[2..7]), None),
+        ] {
+            let (rest, frame) = parse_frame(&wire[..]).unwrap();
+            assert!(rest.is_empty());
+            let (reply_code, text) = match &frame {
+                AMQPFrame::Method(
+                    0,
+                    AMQPClass::Connection(connection::AMQPMethod::Close(close)),
+                ) => (Some(close.reply_code), &close.reply_text),
+                AMQPFrame::Method(1, AMQPClass::Channel(channel::AMQPMethod::Close(close))) => {
+                    (Some(close.reply_code), &close.reply_text)
+                }
+                AMQPFrame::Method(
+                    0,
+                    AMQPClass::Connection(connection::AMQPMethod::Blocked(blocked)),
+                ) => (None, &blocked.reason),
+                frame => panic!("unexpected {frame:?}"),
+            };
+            assert_eq!((reply_code, text.as_bytes()), (code, &b"caf\xe9"[..]));
+            assert!(cookie_factory::gen_simple(gen_frame(&frame), Vec::new()).is_err());
+        }
+        // A queue name in Queue.DeclareOk is a key, so it must be text.
+        let declared = method(1, 50, 11, &[1, 0xe9, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(parse_frame(&declared[..]).is_err());
+    }
+
+    #[test]
     fn test_heartbeat() {
         assert_eq!(
             parse_frame(&[8, 0, 0, 0, 0, 0, 0, 206][..]),

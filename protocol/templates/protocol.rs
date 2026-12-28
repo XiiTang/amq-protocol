@@ -338,7 +338,7 @@ pub mod {{snake class.name}} {
     pub fn parse_{{snake method.name false}}<I: ParsableInput>(i: I) -> ParserResult<I, {{camel method.name}}> {
         {{#each_argument method.arguments as |argument| ~}}
         {{#if @argument_is_value ~}}
-        let (i, {{#if argument.force_default ~}}_{{else}}{{snake argument.name}}{{/if ~}}) = parse_{{#if (and method.content method.s2c (eq argument.type "ShortString") (not (eq argument.name "consumer-tag")))}}message_{{/if}}{{snake_type argument.type}}.parse(i)?;
+        let (i, {{#if argument.force_default ~}}_{{else}}{{snake argument.name}}{{/if ~}}) = parse_{{#if (or (and method.content method.s2c (eq argument.type "ShortString") (not (eq argument.name "consumer-tag"))) (eq argument.name "reply-text") (eq method.name "blocked"))}}message_{{/if}}{{snake_type argument.type}}.parse(i)?;
         {{else}}
         let (i, {{#if argument.ignore_flags ~}}_{{else}}flags_{{@index}}{{/if ~}}) = parse_flags(i, &[
             {{#each argument.flags as |flag| ~}}

@@ -32,8 +32,16 @@ diagnostic so outbound generation rejects them. Remove Borrow<str> since
 that view cannot define key identity. Registration tags and other control
 fields retain strict decoding.
 
+The same applies to the reply text of Connection.Close and Channel.Close and
+the reason of Connection.Blocked (Boundless #3872). RabbitMQ 3.12 and 3.13
+write a name's Latin-1 letters as single bytes there. The strict parser ended
+the connection over an explanation, so a 404 for one channel lost the reply
+code and every other channel. Upstream refuses such a method as malformed.
+
 Regression in message_keys_preserve_bytes_at_every_depth checks nested
-keys, strict control tables and outbound refusal. Check template parity
+keys, strict control tables and outbound refusal.
+explanations_preserve_bytes_and_names_stay_strict checks the three
+explanations, a strict name beside them and that none can be sent back. Check template parity
 with regen-code.sh and exercise the content paths through Lapin.
 
 ## Refuse malformed Basic property headers (Boundless #2520)

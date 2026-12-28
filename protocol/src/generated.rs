@@ -2803,7 +2803,7 @@ pub mod connection {
     /// Parse close (Generated)
     pub fn parse_close<I: ParsableInput>(i: I) -> ParserResult<I, Close> {
         let (i, reply_code) = parse_short_uint.parse(i)?;
-        let (i, reply_text) = parse_short_string.parse(i)?;
+        let (i, reply_text) = parse_message_short_string.parse(i)?;
         let (i, class_id) = parse_short_uint.parse(i)?;
         let (i, method_id) = parse_short_uint.parse(i)?;
         Ok((
@@ -2891,7 +2891,7 @@ pub mod connection {
 
     /// Parse blocked (Generated)
     pub fn parse_blocked<I: ParsableInput>(i: I) -> ParserResult<I, Blocked> {
-        let (i, reason) = parse_short_string.parse(i)?;
+        let (i, reason) = parse_message_short_string.parse(i)?;
         Ok((i, Blocked { reason }))
     }
 
@@ -3312,7 +3312,7 @@ pub mod channel {
     /// Parse close (Generated)
     pub fn parse_close<I: ParsableInput>(i: I) -> ParserResult<I, Close> {
         let (i, reply_code) = parse_short_uint.parse(i)?;
-        let (i, reply_text) = parse_short_string.parse(i)?;
+        let (i, reply_text) = parse_message_short_string.parse(i)?;
         let (i, class_id) = parse_short_uint.parse(i)?;
         let (i, method_id) = parse_short_uint.parse(i)?;
         Ok((
